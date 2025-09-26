@@ -1,0 +1,89 @@
+service: AT-Contract-API
+frameworkVersion: 3
+
+provider:
+  name: aws
+  runtime: nodejs20.x
+  region: ${opt:region, 'us-east-1'}
+  stage: ${opt:stage, 'dev'}
+  environment:
+    APP_NAME: AT-Contract-API
+    STAGE: ${sls:stage}
+    REGION: ${self:provider.region}
+    LOG_LEVEL: ${opt:logLevel, 'info'}
+    CONFIG_SSM_PATH: /AT-Contract-API/${sls:stage}/config
+    AUTOTASK_SECRET_NAME: AT-Contract-API/${sls:stage}/autotask
+    DEDUPE_TABLE: ${self:service}-dedupe-${sls:stage}
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action:
+            - dynamodb:GetItem
+            - dynamodb:PutItem
+            - dynamodb:DescribeTable
+          Resource:
+            - arn:aws:dynamodb:${self:provider.region}:${aws:accountId}:table/${self:provider.environment.DEDUPE_TABLE}
+        - Effect: Allow
+          Action:
+            - ssm:GetParameter
+            - ssm:GetParameters
+            - ssm:GetParametersByPath
+          Resource:
+            - arn:aws:ssm:${self:provider.region}:${aws:accountId}:parameter/AT-Contract-API/${sls:stage}/*
+        - Effect: Allow
+          Action:
+            - secretsmanager:GetSecretValue
+          Resource:
+            - arn:aws:secretsmanager:${self:provider.region}:${aws:accountId}:secret:AT-Contract-API/${sls:stage}/*
+        - Effect: Allow
+          Action:
+            - logs:CreateLogGroup
+            - logs:CreateLogStream
+            - logs:PutLogEvents
+          Resource: "*"
+
+plugins:
+  - serverless-esbuild
+  - serverless-offline
+  - serverless-dotenv-plugin
+
+custom:
+  esbuild:
+    bundle: true
+    minify: true
+    sourcemap: true
+    target: node20
+    platform: node
+    concurrency: 10
+    exclude:
+      - aws-sdk
+  dotenv:
+    path: .env
+
+functions:
+  renewalScheduler:
+    handler: src/handlers/renewalScheduler.handler
+    timeout: 60
+    memorySize: 512
+    events:
+      - schedule:
+          rate: rate(1 day)
+          enabled: true
+
+resources:
+  Resources:
+    DedupeTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.DEDUPE_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: dedupeKey
+            AttributeType: S
+        KeySchema:
+          - AttributeName: dedupeKey
+            KeyType: HASH
+        TimeToLiveSpecification:
+          AttributeName: ttl
+          Enabled: true
