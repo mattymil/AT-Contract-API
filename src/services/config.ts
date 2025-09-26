@@ -12,6 +12,8 @@ const ConfigSchema = z.object({
   ticketIssueTypeId: z.number().int(),
   ticketSubIssueTypeId: z.number().int(),
   ticketSourceId: z.number().int(),
+  assignedResourceId: z.number().int().optional(),
+  timeZone: z.string().default('America/New_York'),
   dedupeTtlDays: z.number().int().positive().default(365),
   secrets: z.object({
     apiUser: z.string(),
@@ -35,6 +37,8 @@ export async function loadConfig(): Promise<AppConfig> {
       ticketIssueTypeId: Number(process.env.TICKET_ISSUETYPE_ID),
       ticketSubIssueTypeId: Number(process.env.TICKET_SUBISSUETYPE_ID),
       ticketSourceId: Number(process.env.TICKET_SOURCE_ID),
+      assignedResourceId: process.env.ASSIGNED_RESOURCE_ID ? Number(process.env.ASSIGNED_RESOURCE_ID) : undefined,
+      timeZone: String(process.env.TIME_ZONE || 'America/New_York'),
       dedupeTtlDays: Number(process.env.DEDUPE_TTL_DAYS || '365'),
       secrets: {
         apiUser: String(process.env.AUTOTASK_API_USER),

@@ -14,3 +14,20 @@ export function endOfDayIso(d: Date | string | number): string {
   dt.setUTCHours(23, 59, 59, 999);
   return dt.toISOString();
 }
+
+import { subDays } from 'date-fns';
+import { utcToZonedTime, zonedTimeToUtc } from 'date-fns-tz';
+
+export function dueDateFromEndDate(
+  endDateIso: string,
+  daysBefore: number,
+  hourLocal: number,
+  timeZone: string,
+): string {
+  const endUtc = new Date(endDateIso);
+  const endInZone = utcToZonedTime(endUtc, timeZone);
+  const localDue = subDays(endInZone, daysBefore);
+  localDue.setHours(hourLocal, 0, 0, 0);
+  const dueUtc = zonedTimeToUtc(localDue, timeZone);
+  return dueUtc.toISOString();
+}

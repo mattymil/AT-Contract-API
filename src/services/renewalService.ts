@@ -1,6 +1,6 @@
 import pLimit from 'p-limit';
 import { getLogger } from './logger';
-import { endOfDayIso, addDays } from '../utils/date';
+import { endOfDayIso, addDays, dueDateFromEndDate } from '../utils/date';
 import type { AutotaskClient } from './autotaskClient';
 import type { AppConfig } from './config';
 
@@ -43,15 +43,15 @@ export class RenewalService {
               return;
             }
 
-            const existing = await this.client.findExistingRenewalTicket(contract.Id);
+            const existing = await this.client.findExistingRenewalTicket(contract.Id, this.cfg.ticketStatusId);
             if (existing) {
               skipped += 1;
               log.info({ contractId: contract.Id, ticketId: existing.id }, 'existing renewal ticket found');
               return;
             }
 
-            // Due date default: min(14, renewalDaysAhead) days from now, end of day UTC
-            const dueDateIso = endOfDayIso(addDays(now, Math.min(14, this.cfg.renewalDaysAhead)));
+            // Due date: 7 days before contract EndDate at 09:00 in configured time zone
+            const dueDateIso = dueDateFromEndDate(String(endDate), 7, 9, this.cfg.timeZone);
             const ticketConfig = {
               ticketQueueId: this.cfg.ticketQueueId,
               ticketStatusId: this.cfg.ticketStatusId,
@@ -60,6 +60,7 @@ export class RenewalService {
               ticketSubIssueTypeId: this.cfg.ticketSubIssueTypeId,
               ticketSourceId: this.cfg.ticketSourceId,
               dueDateIso,
+              assignedResourceId: this.cfg.assignedResourceId,
             };
 
             const createdTicket = await this.client.createRenewalTicket(contract as any, ticketConfig);

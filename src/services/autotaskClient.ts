@@ -15,6 +15,24 @@ export interface ContractItem {
   [key: string]: unknown;
 }
 
+function normalizeBaseUrl(input: string): string {
+  const trimmed = input.replace(/\/+$/, '');
+  try {
+    const u = new URL(trimmed);
+    const wwMatch = u.hostname.match(/^ww(\d+)\.autotask\.net$/i);
+    if (wwMatch) {
+      u.hostname = `webservices${wwMatch[1]}.autotask.net`;
+    }
+    // Ensure path contains ATServicesRest
+    if (!/atservicesrest/i.test(u.pathname)) {
+      u.pathname = u.pathname.replace(/\/$/, '') + '/ATServicesRest';
+    }
+    return u.toString().replace(/\/+$/, '') + '/';
+  } catch {
+    return trimmed + (trimmed.toLowerCase().includes('atservicesrest') ? '/' : '/ATServicesRest/');
+  }
+}
+
 export class AutotaskClient {
   private baseUrl: string;
   private apiUser: string;
@@ -23,7 +41,7 @@ export class AutotaskClient {
   private http: Got;
 
   constructor(options: AutotaskClientOptions) {
-    this.baseUrl = options.baseUrl.replace(/\/+$/, '');
+    this.baseUrl = normalizeBaseUrl(options.baseUrl);
     this.apiUser = options.apiUser;
     this.apiSecret = options.apiSecret;
     this.integrationCode = options.integrationCode;
@@ -60,11 +78,12 @@ export class AutotaskClient {
     return res.items || [];
   }
 
-  async findExistingRenewalTicket(contractId: number | string): Promise<any | null> {
+  async findExistingRenewalTicket(contractId: number | string, newStatusId?: number): Promise<any | null> {
     const body = {
       filter: [
-        { field: 'Status', op: 'notequal', value: 'Complete' },
-        { field: 'Title', op: 'contains', value: 'Renew Contract - ' },
+        newStatusId != null
+          ? { field: 'Status', op: 'equals', value: newStatusId }
+          : { field: 'Status', op: 'notequal', value: 'Complete' },
         { field: 'UserDefinedFields', op: 'contains', value: `ContractID:${contractId}` },
       ],
     };
@@ -74,7 +93,9 @@ export class AutotaskClient {
   }
 
   async createRenewalTicket(contract: ContractItem, ticketConfig: any): Promise<any> {
-    const title = `Renew Contract - ${contract.ContractName ?? contract.Id} (ContractID:${contract.Id})`;
+    const accountName = (contract as any).AccountName ?? 'Unknown Account';
+    const endDateStr = (contract.EndDate ?? '').toString().slice(0, 10);
+    const title = `[Renewal] ${accountName} – ${contract.ContractName ?? contract.Id} expiring ${endDateStr}`;
     const body = {
       Title: title,
       QueueID: ticketConfig.ticketQueueId,
@@ -88,6 +109,7 @@ export class AutotaskClient {
         { Name: 'ContractID', Value: String(contract.Id) },
         { Name: 'ContractEndDate', Value: String(contract.EndDate) },
       ],
+      AssignedResourceID: ticketConfig.assignedResourceId,
       Description: `Auto-created renewal reminder.\n\nContract: ${contract.ContractName ?? 'Unknown'}\nContract ID: ${contract.Id}\nExpiration: ${contract.EndDate}\n\nPlease review terms and contact the client to discuss renewal options.`,
     };
     const res: any = await this.http.post('v1.0/Tickets', { json: body }).json();
